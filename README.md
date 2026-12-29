@@ -2,6 +2,26 @@
 
 Can you hear a graph? Airloom turns four simulated air pollution readings from Jakarta into a short listening exercise. As the index rises, you hear a higher note and feel more pulses on supported iPhones. You can also follow the entire lesson using text.
 
+## Device previews
+
+### iPhone · iOS 17+
+
+Follow the timeline, rebuild the four notes, then compare two days. On a supported iPhone, hold the device and compare the single pulse at dawn with four pulses at the afternoon peak. Sound and haptics can be switched off independently.
+
+![Three narrow layouts showing the Jakarta timeline, four note sliders and a final comparison with the peak moving from 14:00 to 18:00.](docs/iphone-layout.png)
+
+*These SwiftUI content previews were rendered on macOS at a width of 375 points. Native iPhone controls, navigation bars and safe areas may differ.*
+
+### Apple Watch · design concept
+
+Airloom has no watchOS target yet. This concept shows one reading at a time, with the note and pulse count visible together. The proposed Replay button would repeat that reading on the wrist.
+
+![Four Apple Watch concepts showing Jakarta at 06:00, 14:00, 18:00 and 22:00 with one, four, three and two pulses respectively.](docs/watch-concept.png)
+
+### iPad and Mac · iPadOS 17+ and macOS 14+
+
+At widths of 800 points or more, the skyline sits alongside the lesson. Narrow windows and accessibility text sizes stack the content vertically. The wide preview below was rendered on macOS.
+
 ![The Jakarta timeline at dawn. The first reading is 42 ISPU at 06:00. The line rises to its peak at 14:00 and falls through the evening.](docs/jakarta-timeline.png)
 
 ## Run the app
@@ -16,9 +36,13 @@ Airloom targets macOS 14, iOS 17 and iPadOS 17 or later. It uses SwiftUI and AVF
 
 Choose **Start the lesson** and compare dawn with the afternoon. Open the timeline, drag along the line or use **Previous** and **Next**. **Play from here** plays each remaining reading once. The chart spaces the readings by local time, while playback gives each note the same amount of time.
 
-Choose **Review the pattern** to replay individual readings. Then try **Find the peak**. You can preview the cues, retry a guess or reveal the answer.
+Choose **Rebuild the day**. Compare **First day** with **My day**, then move each slider one step per pulse. Check your notes for a shape hint and a specific correction. VoiceOver users can replay individual cues from the slider actions.
 
-The sliders icon opens **Sensory cues**. Change the playback interval, mute sound or toggle haptics on supported devices. VoiceOver can adjust the chart one reading at a time. At accessibility text sizes, a list replaces the chart. Reduce Motion keeps the particles still.
+Choose **Try a different day** or skip ahead to it. Play the reordered readings, preview any time and pick the peak. The final graphs show how the same peak moves between days. The peak moves to the first time you missed, or to 18:00 if you missed 14:00 first or made no mistakes. Practice results stay in memory.
+
+A local nearest-neighbor classifier compares the three changes between notes with six example shapes. Exact comparisons handle corrections and scoring. No pollution values are predicted.
+
+The sliders icon opens **Sensory cues**. Change the playback interval, mute sound or toggle haptics on supported devices. VoiceOver can adjust the chart one reading at a time. At XXXL and larger text sizes, a list replaces the chart. Reduce Motion keeps the particles still.
 
 ## Explore on your own
 
@@ -30,9 +54,9 @@ The Jakarta lesson uses ISPU, Indonesia’s air pollution index. The city compar
 
 ## Development
 
-Run `sh Tests/check.sh` on a Mac with Swift Command Line Tools. It checks time mapping, playback, quiz retries, all 30 ordered city pairs and the four generated audio buffers, then compiles the macOS app. The tests do not play audio or launch the app.
+Run `sh Tests/check.sh` on a Mac with Swift Command Line Tools. It checks time mapping, playback, quiz retries, all 256 note combinations, contour matching, second-day peak selection, all 30 ordered city pairs and the four generated audio buffers, then compiles the macOS app. The tests do not play audio or launch the app.
 
-See the [design and flow review](docs/design-review.md) for implementation decisions and remaining device checks. The image above is a macOS SwiftUI content preview.
+See the [design and flow review](docs/design-review.md) for implementation decisions and remaining device checks.
 
 ## Credits
 
