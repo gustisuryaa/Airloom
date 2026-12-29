@@ -39,6 +39,9 @@ enum Tone {
 
 @MainActor
 final class Feedback: ObservableObject {
+    @Published var sound = true
+    @Published var touch = true
+    @Published var pace = 2.0
     @Published var audioUnavailable = false
     private var player: AVAudioPlayer?
     private var sequence: Task<Void, Never>?
@@ -55,7 +58,7 @@ final class Feedback: ObservableObject {
         player?.stop()
         sequence?.cancel()
     }
-    func play(_ i: Int, sound: Bool, touch: Bool) {
+    func play(_ i: Int) {
         stop()
         audioUnavailable = false
         if sound {

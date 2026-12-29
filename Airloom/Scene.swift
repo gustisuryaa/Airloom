@@ -3,12 +3,12 @@ import SwiftUI
 extension Color {
     static let night = Color(red: 0.039, green: 0.098, blue: 0.141)
     static let sea = Color(red: 0.56, green: 0.957, blue: 0.84)
-    static let panel = Color(red: 0.095, green: 0.201, blue: 0.26)
-    static let apricot = Color(red: 1, green: 0.75, blue: 0.52)
+    static let pine = Color(red: 0.0, green: 0.37, blue: 0.34)
+    static let paper = Color(red: 0.96, green: 0.98, blue: 0.98)
 }
 
-// A local preview built without actool uses loose SVG resources.
-private func artwork(_ name: String) -> Image {
+// Command Line Tools builds use loose SVGs. Xcode uses the asset catalog.
+func artwork(_ name: String) -> Image {
     #if os(macOS)
     if let url = Bundle.main.url(forResource: name, withExtension: "svg"),
        let art = NSImage(contentsOf: url) {
@@ -21,10 +21,13 @@ private func artwork(_ name: String) -> Image {
 struct Skyline: View {
     let asset: String
     let dots: Int
-    let label: String
-    var change: (() -> Void)?
+    var drift: Double = 1
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var phase
+    @LocalState private var start = Date()
+    @LocalState private var elapsed = 0.0
+
+    private var speed: Double { reduce || phase != .active ? 0 : drift }
 
     var body: some View {
         GeometryReader { g in
@@ -32,85 +35,93 @@ struct Skyline: View {
                 artwork(asset).resizable().scaledToFill()
                     .frame(width: g.size.width, height: g.size.height)
                     .id(asset).transition(.opacity)
-                    .accessibilityHidden(true)
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduce || phase != .active)) { clock in
+                TimelineView(.animation(minimumInterval: 1.0 / 24, paused: speed == 0)) { clock in
                     Canvas { context, size in
-                        let t = reduce ? 0 : clock.date.timeIntervalSinceReferenceDate
+                        let t = elapsed + max(0, clock.date.timeIntervalSince(start)) * speed
                         for i in 0..<dots {
                             let seed = Double(i)
                             let fraction = (seed * 0.618 + t * (0.012 + Double(i % 5) * 0.003)).truncatingRemainder(dividingBy: 1)
                             let x = fraction * size.width
                             let y = (0.47 + 0.12 * cos(seed * 47) + 0.1 * sin(fraction * 6 + t * 0.24 + seed)) * size.height
                             let r = 1.2 + Double(i % 4)
-                            context.fill(Path(ellipseIn: CGRect(x:x,y:y,width:r,height:r)), with:.color(.sea.opacity(0.82)))
+                            let rect = CGRect(x: x, y: y, width: r, height: r)
+                            context.fill(Path(ellipseIn: rect), with: .color(.sea.opacity(0.85)))
                         }
                     }
-                }.accessibilityHidden(true)
-                LinearGradient(colors:[.black.opacity(0.3), .clear, .clear, .night], startPoint:.top, endPoint:.bottom)
-                VStack(alignment:.leading) {
-                    Label {
-                        Text("Airloom").font(.headline)
-                    } icon: {
-                        artwork("Mark").resizable().frame(width:30,height:30).accessibilityHidden(true)
-                    }.padding(.horizontal,13).padding(.vertical,8).background(Color.night, in: Capsule())
-                    Spacer()
-                    if let change {
-                        Button(action: change) {
-                            Label(label, systemImage:"sun.horizon").padding(.horizontal,15).frame(minHeight:46)
-                                .background(Color.night, in: Capsule())
-                        }.buttonStyle(.plain)
-                    } else {
-                        Text(label).font(.headline).shadow(radius:3)
-                    }
-                }.frame(maxWidth:.infinity, alignment:.leading).padding(22)
-            }.clipped().animation(reduce ? nil : .easeInOut(duration:0.65), value:asset)
+                }
+            }
+            .clipped()
+            .animation(reduce ? nil : .easeInOut(duration: 0.45), value: asset)
         }
+        .onChange(of: speed) { previous, _ in
+            let now = Date()
+            elapsed += max(0, now.timeIntervalSince(start)) * previous
+            start = now
+        }
+        .accessibilityHidden(true)
     }
 }
 
 struct IndexChart: View {
     let point: Int
     let select: (Int) -> Void
+    @Environment(\.colorScheme) private var scheme
+    private var ink: Color { scheme == .dark ? .sea : .pine }
+
     var body: some View {
-        VStack(spacing:4) {
-            GeometryReader { g in
-                let w = max(1, g.size.width - 56)
-                let coords = Reading.day.enumerated().map { i,s in
-                    CGPoint(x:28 + w * Double(i) / 3, y:120 - 0.8 * Double(s.index))
+        GeometryReader { g in
+            let width = max(1, g.size.width - 56)
+            let positions = Reading.day.map { item in
+                CGPoint(x: 28 + width * item.position, y: 132 - Double(item.index) * 0.8)
+            }
+            ZStack(alignment: .topLeading) {
+                ForEach([0, 75, 150], id: \.self) { mark in
+                    let y = 132 - Double(mark) * 0.8
+                    Path { path in
+                        path.move(to: CGPoint(x: 28, y: y))
+                        path.addLine(to: CGPoint(x: width + 28, y: y))
+                    }.stroke(.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                    Text("\(mark)").font(.system(size: 11)).foregroundStyle(.secondary)
+                        .position(x: 11, y: y)
                 }
-                ZStack {
-                    Path { path in path.addLines(coords) }
-                        .stroke(Color.sea, style: StrokeStyle(lineWidth:3,lineJoin:.round))
-                    ForEach(coords.indices, id:\.self) { i in
-                        Circle().fill(i == point ? Color.apricot : Color.white)
-                            .frame(width:i == point ? 19 : 10).position(coords[i])
-                    }
+                Path { path in
+                    path.addLines(positions)
+                    path.addLine(to: CGPoint(x: width + 28, y: 132))
+                    path.addLine(to: CGPoint(x: 28, y: 132))
+                    path.closeSubpath()
+                }.fill(LinearGradient(colors: [ink.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
+                Path { $0.addLines(positions) }
+                    .stroke(ink, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                Rectangle().fill(ink.opacity(0.6)).frame(width: 1, height: 132 - positions[point].y)
+                    .position(x: positions[point].x, y: (positions[point].y + 132) / 2)
+                ForEach(positions.indices, id: \.self) { i in
+                    Circle().fill(ink).frame(width: 10, height: 10)
+                        .overlay { if i == point { Circle().stroke(ink, lineWidth: 2).frame(width: 21, height: 21) } }
+                        .position(positions[i])
+                    Text(Reading.day[i].time)
+                        .font(.system(size: 13, weight: i == point ? .bold : .regular).monospacedDigit())
+                        .foregroundStyle(i == point ? ink : .primary)
+                        .position(x: positions[i].x, y: 155)
                 }
-                .frame(width:g.size.width,height:125)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance:0).onChanged { event in
-                    let i = Reading.nearest((event.location.x - 28) / w)
-                    if i != point { select(i) }
-                })
-            }.frame(height:125)
-            HStack(spacing:0) {
-                ForEach(Reading.day.indices,id:\.self) { i in
-                    if i > 0 { Spacer(minLength:0) }
-                    Button(Reading.day[i].time) { select(i) }
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(i == point ? Color.sea : Color.white)
-                        .frame(width:56,height:44).minimumScaleFactor(0.65)
-                }
-            }.buttonStyle(.plain)
+            }
+            .frame(width: g.size.width, height: 178)
+            .contentShape(Rectangle())
+            .onTapGesture { location in select(Reading.nearest((location.x - 28) / width)) }
+            .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { event in
+                guard abs(event.translation.width) > abs(event.translation.height) else { return }
+                let i = Reading.nearest((event.location.x - 28) / width)
+                if i != point { select(i) }
+            })
         }
-        .accessibilityElement(children:.ignore)
-        .accessibilityLabel("Jakarta air quality chart")
+        .frame(height: 178)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Jakarta air pollution index by local time")
         .accessibilityValue(Reading.day[point].label)
         .accessibilityHint("Adjust to move one reading at a time.")
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: select(min(3,point+1))
-            case .decrement: select(max(0,point-1))
+            case .increment: select(min(Reading.last, point + 1))
+            case .decrement: select(max(0, point - 1))
             @unknown default: break
             }
         }
