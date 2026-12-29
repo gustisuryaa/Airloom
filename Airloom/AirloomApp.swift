@@ -16,7 +16,8 @@ struct AirloomApp: App {
 }
 
 enum Screen: Hashable {
-    case menu, lesson, explore, timeline, summary, quiz, story(Bool), access, help, credits, cities, lab
+    case encore(Encore), finish(Encore, Bool)
+    case menu, lesson, explore, timeline, summary, echo, quiz, story(Bool), access, help, credits, cities, lab
 }
 
 // The explicit alias also works with Command Line Tools without SwiftUIMacros.
@@ -48,6 +49,9 @@ struct Page: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.accessibilityReduceMotion) private var reduce
     @LocalState private var playback = Playback()
+    @LocalState private var echo = Echo()
+    @LocalState private var reference = false
+    @LocalState private var checked = false
     @LocalState private var challenge = Challenge()
     @LocalState private var cities = Comparison()
     @LocalState private var particles = 20.0
@@ -63,6 +67,7 @@ struct Page: View {
     private var scene: String {
         switch screen {
         case .lesson, .timeline, .summary: sample.image
+        case .finish(let day, _): Reading.day[day.peak].image
         case .story: Reading.peak.image
         case .lab: "Noon"
         case .quiz: "Night"
@@ -71,9 +76,19 @@ struct Page: View {
         }
     }
 
+    private var encore: Encore? {
+        if case .encore(let day) = screen { return day }
+        return nil
+    }
+
+    private var activeCue: Int {
+        if screen == .echo && !reference { return Echo.notes[echo.levels[playback.point]] }
+        return encore?.order[playback.point] ?? playback.point
+    }
+
     private var showsSky: Bool {
         switch screen {
-        case .cities, .help, .credits, .access: false
+        case .cities, .help, .credits, .access, .echo, .encore: false
         default: true
         }
     }
@@ -109,7 +124,7 @@ struct Page: View {
                     Button { open(.help) } label: { Label("Help and credits", systemImage: "questionmark.circle") }
                         .help("Help and credits")
                 } else {
-                    if [.lesson, .timeline, .quiz, .summary].contains(screen) {
+                    if encore != nil || [.lesson, .timeline, .quiz, .echo, .summary].contains(screen) {
                         Button { open(.access) } label: { Label("Sensory cues", systemImage: "slider.horizontal.3") }
                             .help("Sensory cues")
                     }
@@ -121,7 +136,7 @@ struct Page: View {
         .onDisappear { stop() }
         .task(id: playback.playing) {
             while playback.playing && !Task.isCancelled {
-                feedback.play(playback.point)
+                feedback.play(activeCue)
                 do { try await Task.sleep(for: .seconds(feedback.pace)) }
                 catch { return }
                 guard !Task.isCancelled else { return }
@@ -131,7 +146,7 @@ struct Page: View {
     }
 
     private var panorama: some View {
-        Skyline(asset: scene, dots: screen == .lab ? Int(particles) : 24, drift: screen == .lab ? drift : 1)
+        Skyline(asset: scene, dots: screen == .lab ? Int(particles) : 24, drift: screen == .lab ? drift : 0)
             .overlay(alignment: .bottomLeading) {
                 if screen == .menu {
                     Button { dusk.toggle() } label: {
@@ -160,13 +175,13 @@ struct Page: View {
                     .font(.largeTitle.bold()).fontDesign(.rounded)
                     #endif
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text("Listen to four readings from Jakarta. Can you tell when air pollution peaks?")
+                Text("Learn Jakarta’s four notes. Can you find the peak on a different day?")
                     .font(.title3).foregroundStyle(subtle).fixedSize(horizontal: false, vertical: true)
                 primary("Start the lesson", "play.fill") { open(.lesson) }
                 route("Explore on your own", "safari", .explore)
-                Text("All readings are simulated. No internet required.").font(.callout).foregroundStyle(subtle)
+                Text("About 3 minutes · Simulated data · Offline").font(.callout).foregroundStyle(subtle)
             case .lesson:
-                heading("Hear the difference", "A higher air pollution index (ISPU) means a higher note and more pulses. Try both readings.")
+                heading("Hear the difference", "Try dawn and afternoon. As the air pollution index (ISPU) rises, the note gets higher and you feel more pulses on supported phones.")
                 reading(sample)
                 cueButton(0, title: "Dawn")
                 cueButton(Reading.peakIndex, title: "Afternoon")
@@ -175,26 +190,46 @@ struct Page: View {
                 heading("Explore", "Choose a way to explore the simulated data.")
                 route("Jakarta timeline", "chart.xyaxis.line", .timeline)
                 route("Compare cities", "building.2", .cities)
+                route("Rebuild the day", "slider.horizontal.3", .echo)
                 route("Atmosphere Lab", "wind", .lab)
                 route("Find the peak", "waveform", .quiz)
             case .timeline: timeline
             case .summary:
                 heading("A rise, then a fall", "The index rose from \(Reading.day[0].index) to \(Reading.peak.index), then fell to \(Reading.day[Reading.last].index) by night. Replay any reading.")
                 ForEach(Reading.day.indices, id: \.self) { i in cueButton(i) }
-                primary("Try the challenge", "waveform") { open(.quiz) }
-            case .quiz: quiz
+                if !path.contains(.echo) {
+                    primary("Try the challenge", "waveform") { open(.quiz) }
+                }
+            case .echo: echoLesson
+            case .quiz, .encore: quiz
+            case .finish(let day, let solved):
+                heading(solved ? "You found a new peak" : "The new peak was at \(day.time)",
+                        "Both days reached \(Reading.peak.index) ISPU. The highest note stayed the same, but its time changed.")
+                adaptiveRow {
+                    peakTrace("First day", order: Array(Reading.day.indices))
+                    peakTrace("New day", order: day.order)
+                }
+                explanation("What the notes tell you", "Four pulses mark the highest reading. They tell you the order, but not how far apart the readings are.")
+                if feedback.sound || (feedback.supportsTouch && feedback.touch) {
+                    Button { play(Reading.peakIndex) } label: {
+                        Label("Replay \(Reading.peak.note) · \(Reading.peak.pulses)", systemImage: cueSymbol)
+                            .frame(minHeight: 44)
+                    }.buttonStyle(.bordered)
+                }
+                primary("Finish lesson", "checkmark", home)
             case .story(let solved):
                 heading(solved ? "You found the peak" : "The peak was at \(Reading.peak.time)",
                         "At \(Reading.peak.time), the index was \(Reading.peak.index - Reading.day[0].index) points above dawn. The highest note marks that change.")
                 reading(Reading.peak)
                 cueButton(Reading.peakIndex, title: "Replay peak")
-                primary("Compare cities", "building.2") { open(.cities) }
+                primary("Rebuild the day", "slider.horizontal.3") { open(.echo) }
+                route("Compare cities", "building.2", .cities)
                 Button("Return to main menu", action: home).frame(minHeight: 44).buttonStyle(.plain).foregroundStyle(ink)
             case .cities: comparison
             case .lab: lab
             case .access: preferences
             case .help:
-                heading("Using Airloom", "Start the lesson to learn the cues. Explore on your own takes you straight to the timeline, cities, lab or challenge.")
+                heading("Using Airloom", "Compare two notes, play the timeline, then rebuild the day. Try a different day to find a new peak. You can skip rebuilding and still try the final challenge.")
                 explanation("Read the timeline", "Tap or drag along the chart, or use Previous and Next. The gaps represent elapsed time. Playback gives each reading equal time so you can compare the notes.")
                 explanation("Follow the cues", "A higher value has a higher pitch and more pulses. Use the sliders icon to change the pace or turn off sound. VoiceOver can move through the chart one point at a time.")
                 explanation("Check the units", "ISPU is Indonesia’s air pollution index. City comparisons use PM2.5 in micrograms per cubic meter. The two scales measure different things.")
@@ -203,7 +238,7 @@ struct Page: View {
             case .credits:
                 heading("About Airloom", "Airloom lets you explore a graph through sight, sound and touch.")
                 explanation("Concept and direction", "Gusti Surya Aditama")
-                explanation("Design and development", "AI assisted with the prototype, illustrations, logo, Swift code and tests. The interface uses system fonts and SF Symbols.")
+                explanation("Design and development", "AI assisted with the prototype, illustrations, logo, interface review, lesson copy, Swift code, pattern classifier, tests and documentation. The interface uses system fonts and SF Symbols.")
                 explanation("Data and privacy", "The readings are fictional. Do not use them for health or travel decisions. Airloom requires no account, location or network access and collects no analytics.")
                 primary("Main menu", "house", home)
             }
@@ -219,7 +254,7 @@ struct Page: View {
     @ViewBuilder private var timeline: some View {
         heading("Jakarta", "Simulated air pollution index (ISPU) in local time")
         reading(sample)
-        if size.isAccessibilitySize {
+        if size >= .xxxLarge {
             ForEach(Reading.day.indices, id: \.self) { i in cueButton(i) }
         } else {
             IndexChart(point: playback.point, select: play)
@@ -228,46 +263,151 @@ struct Page: View {
             stepButton("Previous", "chevron.left", -1)
             stepButton("Next", "chevron.right", 1)
         }
-        primary(playback.playing ? "Pause" : playback.finished ? "Replay day" : "Play from here",
-                playback.playing ? "pause.fill" : "play.fill") {
+        Button {
             if playback.playing { stop() }
             else { playback.toggle() }
+        } label: {
+            Label(playback.playing ? "Pause" : playback.finished ? "Replay day" : "Play from here",
+                  systemImage: playback.playing ? "pause.fill" : "play.fill")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }.buttonStyle(.bordered)
+        primary("Rebuild the day", "slider.horizontal.3") { open(.echo) }
+        route("Review the pattern", "list.bullet", .summary)
+    }
+
+    private func peakTrace(_ title: String, order: [Int]) -> some View {
+        let peak = order.firstIndex(of: Reading.peakIndex)!
+        let time = Reading.day[peak].time
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            Canvas { context, bounds in
+                let points = order.indices.map { i in
+                    CGPoint(x: 6 + Reading.day[i].position * max(0, bounds.width - 12),
+                            y: bounds.height - 6 - Double(Reading.day[order[i]].index) / 150 * (bounds.height - 12))
+                }
+                context.stroke(Path { $0.addLines(points) }, with: .color(ink), lineWidth: 2)
+                let marker = CGRect(x: points[peak].x - 5, y: points[peak].y - 5, width: 10, height: 10)
+                context.fill(Path(ellipseIn: marker), with: .color(ink))
+            }.frame(height: 64)
+            Text(time).font(.title2.bold().monospacedDigit()).foregroundStyle(ink)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), peak at \(time), \(Reading.peak.note), \(Reading.peak.pulses)")
+    }
+
+    @ViewBuilder private var echoLesson: some View {
+        heading("Rebuild the day", "Move each slider to match the first day. One step adds one pulse. Replay either version to compare.")
+        adaptiveRow {
+            replayButton("First day", original: true)
+            replayButton("My day", original: false)
+        }
+        playbackCaption("Each slider starts at two pulses.")
+        ForEach(Reading.day.indices, id: \.self) { i in
+            let time = Reading.day[i].time
+            let playing = playback.playing && playback.point == i
+            let note = Reading.day[Echo.notes[echo.levels[i]]]
+            let original = Reading.day[i]
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(playing ? "▶ " : "")\(time)   \(note.note) · \(note.pulses)").font(.headline.monospacedDigit())
+                    .accessibilityHidden(true)
+                    .foregroundStyle(playing ? ink : Color.primary)
+                Slider(value: Binding(get: { Double(echo.levels[i]) }, set: { value in
+                    let level = Int(value.rounded())
+                    guard level != echo.levels[i] else { return }
+                    checked = false
+                    echo.levels[i] = level
+                    play(Echo.notes[level])
+                }), in: 0...3, step: 1)
+                .accessibilityLabel(time)
+                .accessibilityValue("\(note.note), \(note.pulses)")
+                .accessibilityHint("Adjust one step per pulse. First day at \(time), \(original.note), \(original.pulses).")
+                .accessibilityAction { play(Echo.notes[echo.levels[i]]) }
+                .accessibilityAction(named: "Play original note") { play(i) }
+            }
+        }
+        if checked {
+            Text(echo.hint).font(.headline).foregroundStyle(ink)
+                .onAppear { focusHint = true }
+                .accessibilityFocused($focusHint)
+        }
+        if checked && echo.mismatch == nil {
+            primary("Try a different day", "waveform") { open(.encore(Encore(practiceAt: echo.practiceAt))) }
+        } else {
+            primary("Check my notes", "checkmark") {
+                stop()
+                echo.check()
+                checked = true
+                focusHint = true
+            }
+            route("Skip to a different day", "waveform", .encore(Encore(practiceAt: echo.practiceAt)))
         }
         route("Review the pattern", "list.bullet", .summary)
     }
 
+    private func playbackCaption(_ idle: String) -> some View {
+        let item = Reading.day[activeCue]
+        return Text(playback.playing ? "\(sample.time) · \(item.note) · \(item.pulses)" : idle)
+            .font(.callout.monospacedDigit()).foregroundStyle(ink)
+            .frame(minHeight: 36, alignment: .leading)
+    }
+
+    private func replayButton(_ title: String, original: Bool) -> some View {
+        let running = playback.playing && reference == original
+        return Button {
+            if playback.playing { stop() }
+            else {
+                challenge = Challenge()
+                reference = original
+                playback.select(0)
+                playback.toggle()
+            }
+        } label: {
+            Label(running ? "Stop" : title, systemImage: running ? "stop.fill" : "play.fill")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }.buttonStyle(.bordered).disabled(playback.playing && !running)
+    }
+
     @ViewBuilder private var quiz: some View {
-        heading("Find the peak", "Which time has the highest index? Preview each reading, then choose a time.")
+        if encore != nil {
+            heading("A different day", "The same four readings have changed places. Which time has the highest note or the most pulses?")
+            replayButton("Play the new day", original: false)
+            playbackCaption("Preview any time to repeat its cue.")
+        } else {
+            heading("Find the peak", "Which time has the highest index? Preview each reading, then choose a time.")
+        }
         ForEach(Reading.day.indices, id: \.self) { i in
-            let item = Reading.day[i]
+            let time = Reading.day[i].time
+            let cue = encore?.order[i] ?? i
+            let item = Reading.day[cue]
             VStack(alignment: .leading, spacing: 6) {
                 adaptiveRow {
                     Button {
-                        play(i)
-                        challenge.listen(i)
+                        play(cue)
+                        challenge.listen(cue)
                     } label: {
-                        Label(item.time, systemImage: cueSymbol).font(.headline.monospacedDigit())
+                        Label(time, systemImage: playback.playing && playback.point == i ? "play.fill" : cueSymbol).font(.headline.monospacedDigit())
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }.buttonStyle(.plain).foregroundStyle(ink).accessibilityLabel("Preview \(item.time)")
+                    }.buttonStyle(.plain).foregroundStyle(ink).accessibilityLabel("Preview \(time)")
+                    .accessibilityValue(challenge.preview == cue ? "\(item.note), \(item.pulses)" : "")
                     Button {
-                        challenge.choose(i)
-                        if challenge.solved { open(.story(true)) }
-                        else { play(i) }
+                        challenge.choose(cue)
+                        if challenge.solved { open(encore.map { .finish($0, true) } ?? .story(true)) }
+                        else { play(cue) }
                     } label: {
-                        Text("Pick \(item.time)").frame(minHeight: 44)
+                        Text("Pick \(time)").frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }.buttonStyle(.bordered)
-                if challenge.preview == i {
+                if challenge.preview == cue {
                     Text("\(item.index) ISPU, \(item.note), \(item.pulses)").font(.headline).foregroundStyle(ink)
                     if challenge.missed {
-                        Text("Try a higher value. Listen for a higher note or count more pulses.")
+                        Text("Try a note above \(item.note) or listen for more pulses.")
                             .accessibilityFocused($focusHint)
                             .onAppear { focusHint = true }
                     }
                 }
             }
         }
-        route("Show the answer", "lightbulb", .story(false))
+        route("Show the answer", "lightbulb", encore.map { .finish($0, false) } ?? .story(false))
     }
 
     @ViewBuilder private var comparison: some View {

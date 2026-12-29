@@ -31,3 +31,21 @@ Before a device demo, check the following in Xcode and on hardware.
 - With VoiceOver, adjust the chart, retry an incorrect answer and finish the lesson with sound off. Repeat at the largest Dynamic Type size.
 - On a supported iPhone, compare the single pulse at dawn with four at the peak. Pause playback and background the app to check cancellation.
 - Turn on Reduce Motion in the lab. Confirm that particles stop and that changing density still works. Resize the iPad window while comparing two cities.
+
+## 2027 submission review
+
+**Main opportunity.** Finding 14:00 after seeing the graph can test recall of a time. Rebuilding the entire contour requires the learner to compare all four cues. The timeline leads to reconstruction and then a second day with a different peak. The original quiz remains available for practice. Keep city comparisons and the particle lab optional because neither teaches the index-to-pitch relationship.
+
+**Proposed three-minute rehearsal.** Spend 25 seconds comparing dawn and afternoon, 35 seconds playing and scrubbing the timeline, 55 seconds rebuilding the day, 35 seconds finding the new peak and 15 seconds comparing the graphs. Leave 15 seconds for a retry. These are targets. Time a first-time user offline before claiming the route fits.
+
+**Visual hierarchy.** The skyline supplies place and time. Motion is confined to the particle experiment. Reconstruction uses the full content column for four native sliders, a secondary playback control and one prominent check action. The quiz has equal-width choices. At XXXL the timeline switches to rows. Mac content previews at 320 and 375 points and a wide split view cannot verify iOS safe areas, toolbar overflow or touch behavior.
+
+**Local logic.** There is no server, database or network dependency. Each window owns its feedback player. Navigation and inactive scenes stop playback. Audio failure leaves text cues available. A solved quiz now clears the result on another preview. Reconstruction compares signed changes in ordinal heights using Manhattan distance to six hand-designed contours. Uniform pitch shifts preserve the features. Ties omit the shape label. This small 1-NN model has no measured generalization accuracy. Exact comparison independently determines completion and correction. Test all 256 inputs with sh Tests/check.sh.
+
+**Before submission, in priority order**
+
+1. Build the shared scheme in Xcode 27 or later, including asset compilation and signing. Test a fresh offline launch from the extracted ZIP. Verify iPhone portrait and landscape, iPad narrow multitasking and Mac keyboard navigation. Interrupt playback with headphones disconnecting and rapid navigation. Verify no delayed pulses and no competing notes.
+2. Run the same task with VoiceOver users and with sound disabled. Ask learners to describe the two falls after the peak. Record unaided completion, time, retries and which cue was useful with consent. Check whether they find the second peak without relying on 14:00. The first mismatch sets the new peak unless it was 14:00 or there was no error, in which case the peak moves to 18:00. This is a practice rule independent of the classifier. No user outcomes have been measured yet.
+3. Explain from personal experience why Jakarta and nonvisual data access matter. Document a specific change driven by real feedback. Explain why four ranked notes preserve order but lose the magnitude of differences. Keep fictional data labeled. Verify artwork rights and disclose all AI assistance in the submission, including generated assets, code, copy and testing. Be able to explain and modify the implementation independently.
+
+See Apple's [challenge criteria](https://developer.apple.com/swift-student-challenge/), [eligibility](https://developer.apple.com/swift-student-challenge/eligibility/) and [terms](https://developer.apple.com/swift-student-challenge/policy/).
