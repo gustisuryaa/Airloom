@@ -20,7 +20,7 @@ Airloom has no watchOS target yet. This concept shows one reading at a time, wit
 
 ### iPad and Mac · iPadOS 17+ and macOS 14+
 
-At widths of 800 points or more, the skyline sits alongside the lesson. Narrow windows and accessibility text sizes stack the content vertically. The wide preview below was rendered on macOS.
+With at least 800 points of content width, the skyline sits alongside the lesson. Narrow windows and accessibility text sizes stack the content vertically. Mac windows at least 1040 points wide also show a lesson sidebar at standard text sizes. Select a note below the graph to replay it. The wide preview below was rendered on macOS.
 
 ![The Jakarta timeline at dawn. The first reading is 42 ISPU at 06:00. The line rises to its peak at 14:00 and falls through the evening.](docs/jakarta-timeline.png)
 
@@ -34,7 +34,7 @@ Airloom targets macOS 14, iOS 17 and iPadOS 17 or later. It uses SwiftUI and AVF
 
 ## Try the lesson
 
-Choose **Start the lesson** and compare dawn with the afternoon. Open the timeline, drag along the line or use **Previous** and **Next**. **Play from here** plays each remaining reading once. The chart spaces the readings by local time, while playback gives each note the same amount of time.
+Choose **Start the lesson** to open the Jakarta timeline. Compare dawn with the afternoon, drag along the line or use **Previous** and **Next**. **Play from here** plays each remaining reading once. The chart spaces the readings by local time, while playback gives each note the same amount of time.
 
 Choose **Rebuild the day**. Compare **First day** with **My day**, then move each slider one step per pulse. Check your notes for a shape hint and a specific correction. VoiceOver users can replay individual cues from the slider actions.
 
@@ -42,10 +42,11 @@ Choose **Try a different day** or skip ahead to it. Play the reordered readings,
 
 A local nearest-neighbor classifier compares the three changes between notes with six example shapes. Exact comparisons handle corrections and scoring. No pollution values are predicted.
 
-The sliders icon opens **Sensory cues**. Change the playback interval, mute sound or toggle haptics on supported devices. VoiceOver can adjust the chart one reading at a time. At XXXL and larger text sizes, a list replaces the chart. Reduce Motion keeps the particles still.
+The sliders icon opens **Sound & touch**. Preview any of the four notes and count the pulses. Change the playback interval, mute sound or toggle haptics on supported devices. VoiceOver can adjust the chart one reading at a time. At XXXL and larger text sizes, a list replaces the chart. Reduce Motion keeps the particles still.
 
 ## Explore on your own
 
+- **Learn the cues** lets you compare dawn and afternoon before starting the timeline.
 - **Compare cities** shows simulated PM2.5 concentrations at 14:00 local time in Jakarta, Tokyo, New York, London, New Delhi and Sydney. Choose any two cities to see their skylines and the difference in µg/m³.
 - **Atmosphere Lab** lets you change the number and drift speed of the particles. The dots illustrate motion and density.
 - **Jakarta timeline** and **Find the peak** open directly for practice.
@@ -60,6 +61,6 @@ See the [design and flow review](docs/design-review.md) for implementation decis
 
 ## Credits
 
-Concept and direction by Gusti Surya Aditama. [Airloom in Figma](https://www.figma.com/design/R1c83Bihlhl95LQtoNkG5x/Airloom?node-id=6-2).
+Concept and direction by Gusti Surya Aditama. [Airloom in Figma](https://www.figma.com/design/R1c83Bihlhl95LQtoNkG5x/Airloom?node-id=50-2).
 
 AI assisted with the prototype design, illustrations, logo, Swift implementation, Xcode configuration, tests and documentation.

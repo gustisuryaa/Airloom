@@ -10,7 +10,7 @@ struct AirloomApp: App {
             #endif
         }
         #if os(macOS)
-        .defaultSize(width: 1060, height: 740)
+        .defaultSize(width: 1440, height: 900)
         #endif
     }
 }
@@ -60,9 +60,10 @@ struct Page: View {
     @LocalState private var tested = false
     @AccessibilityFocusState private var focusHint: Bool
 
-    private var ink: Color { scheme == .dark ? .sea : .pine }
+    private var dark: Bool { scheme == .dark || screen == .menu || screen == .access }
+    private var ink: Color { dark ? .sea : .pine }
     private var subtle: Color { Color.primary.opacity(0.78) }
-    private var surface: Color { scheme == .dark ? .night : .paper }
+    private var surface: Color { dark ? .night : .paper }
     private var sample: Reading { Reading.day[playback.point] }
     private var scene: String {
         switch screen {
@@ -70,7 +71,8 @@ struct Page: View {
         case .finish(let day, _): Reading.day[day.peak].image
         case .story: Reading.peak.image
         case .lab: "Noon"
-        case .quiz: "Night"
+        case .quiz, .encore: "Night"
+        case .echo: "Dusk"
         case .explore: "Dusk"
         default: dusk ? "Dusk" : "Dawn"
         }
@@ -88,31 +90,53 @@ struct Page: View {
 
     private var showsSky: Bool {
         switch screen {
-        case .cities, .help, .credits, .access, .echo, .encore: false
+        case .cities, .help, .credits, .access: false
         default: true
+        }
+    }
+
+    private var step: Int? {
+        switch screen {
+        case .timeline: 1
+        case .echo: 2
+        case .encore: 3
+        case .finish: 4
+        default: nil
         }
     }
 
     var body: some View {
         GeometryReader { g in
-            if showsSky && g.size.width >= 800 && !size.isAccessibilitySize {
-                HStack(spacing: 0) {
-                    panorama.frame(width: g.size.width * 0.49)
-                    ScrollView { content.frame(minHeight: g.size.height) }
+            HStack(spacing: 0) {
+                #if os(macOS)
+                if g.size.width >= 1040 && !size.isAccessibilitySize {
+                    sidebar.frame(width: min(232, g.size.width * 0.18))
                 }
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        if showsSky {
-                            panorama.frame(height: max(155, min(g.size.width * 0.88,
-                                g.size.height * (screen == .menu ? 0.35 : 0.26))))
+                #endif
+                GeometryReader { bounds in
+                    let wide = showsSky && bounds.size.width >= 800 && !size.isAccessibilitySize
+                    if wide {
+                        HStack(spacing: 0) {
+                            panorama(wide: true).frame(width: bounds.size.width * 0.5)
+                            ScrollView { content(wide: true).frame(minHeight: bounds.size.height) }
                         }
-                        content
+                    } else {
+                        ScrollView {
+                            VStack(spacing: showsSky ? -32 : 0) {
+                                if showsSky {
+                                    panorama(wide: false).frame(height: max(150, min(bounds.size.width * 1.35,
+                                        bounds.size.height * (screen == .menu ? 0.58 : 0.31))))
+                                }
+                                content(wide: false).background(surface, in: RoundedRectangle(cornerRadius: 32))
+                            }
+                        }
                     }
                 }
+                .background(surface.ignoresSafeArea())
+                .environment(\.colorScheme, dark ? .dark : .light)
+                .tint(ink)
             }
         }
-        .background(surface.ignoresSafeArea())
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -124,7 +148,7 @@ struct Page: View {
                     Button { open(.help) } label: { Label("Help and credits", systemImage: "questionmark.circle") }
                         .help("Help and credits")
                 } else {
-                    if encore != nil || [.lesson, .timeline, .quiz, .echo, .summary].contains(screen) {
+                    if step != nil || [.lesson, .timeline, .quiz, .echo, .summary].contains(screen) {
                         Button { open(.access) } label: { Label("Sensory cues", systemImage: "slider.horizontal.3") }
                             .help("Sensory cues")
                     }
@@ -145,41 +169,86 @@ struct Page: View {
         }
     }
 
-    private var panorama: some View {
-        Skyline(asset: scene, dots: screen == .lab ? Int(particles) : 24, drift: screen == .lab ? drift : 0)
-            .overlay(alignment: .bottomLeading) {
+    #if os(macOS)
+    private var sidebar: some View {
+        let day = path.compactMap { item -> Encore? in
+            if case .encore(let current) = item { return current }
+            if case .finish(let current, _) = item { return current }
+            return nil
+        }.last ?? Encore(practiceAt: echo.practiceAt)
+        let pages: [Screen] = [.menu, .timeline, .echo, .encore(day), .finish(day, false), .explore]
+        let titles = ["Welcome", "Timeline", "Rebuild", "New day", "Compare", "Explore"]
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Airloom").font(.largeTitle.bold()).padding(.vertical, 28)
+                Text("Lesson").font(.headline).foregroundStyle(.secondary)
+                ForEach(pages.indices, id: \.self) { i in
+                    let selected = step == i || pages[i] == screen
+                    Button {
+                        guard !selected else { return }
+                        stop()
+                        if i == 0 { home() }
+                        else if let index = path.lastIndex(of: pages[i]) {
+                            path = Array(path.prefix(index + 1))
+                        } else { open(pages[i]) }
+                    } label: {
+                        HStack {
+                            Text(String(format: "%02d", i + 1)).monospacedDigit().foregroundStyle(scheme == .dark ? Color.sea : .pine)
+                            Text(titles[i]).font(.headline)
+                        }
+                        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .background(selected ? Color.pine.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                    .allowsHitTesting(!selected)
+                }
+            }.padding(16)
+        }.background(scheme == .dark ? Color.black : Color(red: 0.90, green: 0.94, blue: 0.92))
+    }
+    #endif
+
+    private func panorama(wide: Bool) -> some View {
+        Skyline(asset: scene, dots: screen == .lab ? Int(particles) : 0, drift: screen == .lab ? drift : 0)
+            .overlay(alignment: .topLeading) {
                 if screen == .menu {
                     Button { dusk.toggle() } label: {
-                        Label(dusk ? "Show dawn" : "Show dusk", systemImage: dusk ? "sunrise" : "sunset")
-                            .font(.headline).padding(.horizontal, 18).frame(minHeight: 44)
-                            .background(.regularMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain).padding(20)
+                        Label("Airloom", systemImage: "waveform").font(.title.bold())
+                            .foregroundStyle(.white, Color.sea).padding(12)
+                            .background(Color.night.opacity(0.8), in: RoundedRectangle(cornerRadius: 18))
+                    }.buttonStyle(.plain).padding(16)
+                        .accessibilityHint(dusk ? "Show dawn" : "Show dusk")
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if wide && screen != .lab {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Jakarta").font(.largeTitle.bold()).foregroundStyle(.white)
+                        Text("Indonesia   /   Simulated data").foregroundStyle(Color.sea)
+                    }.padding(32).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.night.opacity(0.9))
                 }
             }
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 20) {
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 47
+
+    private func content(wide: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let step {
+                Text("JAKARTA    /    \(step) OF 4").font(.subheadline.bold()).foregroundStyle(ink)
+                    .accessibilityLabel("Jakarta, step \(step) of 4")
+            }
             switch screen {
             case .menu:
-                HStack(spacing: 10) {
-                    artwork("Mark").resizable().scaledToFit().frame(width: 36, height: 36)
-                        .background(Color.night, in: RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
-                    Text("Airloom").font(.title2.bold())
-                }
-                Text("Can you hear a graph?")
-                    #if os(macOS)
-                    .font(.system(size: 46, weight: .bold, design: .rounded)).tracking(-1.1)
-                    #else
-                    .font(.largeTitle.bold()).fontDesign(.rounded)
-                    #endif
+                Text("Can you hear\na graph?")
+                    .font(.system(size: titleSize, weight: .bold)).tracking(-1.2)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text("Learn Jakarta’s four notes. Can you find the peak on a different day?")
+                Text("Listen to Jakarta’s air pollution rise and fall through four notes and pulses.")
                     .font(.title3).foregroundStyle(subtle).fixedSize(horizontal: false, vertical: true)
-                primary("Start the lesson", "play.fill") { open(.lesson) }
+                Text("3 min   ·   Offline   ·   Simulated data").font(.callout).foregroundStyle(ink)
+                if wide { noteStrip }
+                primary("Start the lesson", "play.fill") { open(.timeline) }
                 route("Explore on your own", "safari", .explore)
-                Text("About 3 minutes · Simulated data · Offline").font(.callout).foregroundStyle(subtle)
             case .lesson:
                 heading("Hear the difference", "Try dawn and afternoon. As the air pollution index (ISPU) rises, the note gets higher and you feel more pulses on supported phones.")
                 reading(sample)
@@ -188,12 +257,13 @@ struct Page: View {
                 primary("Explore the timeline", "chart.xyaxis.line") { open(.timeline) }
             case .explore:
                 heading("Explore", "Choose a way to explore the simulated data.")
+                route("Learn the cues", "ear", .lesson)
                 route("Jakarta timeline", "chart.xyaxis.line", .timeline)
                 route("Compare cities", "building.2", .cities)
                 route("Rebuild the day", "slider.horizontal.3", .echo)
                 route("Atmosphere Lab", "wind", .lab)
                 route("Find the peak", "waveform", .quiz)
-            case .timeline: timeline
+            case .timeline: timeline(wide: wide)
             case .summary:
                 heading("A rise, then a fall", "The index rose from \(Reading.day[0].index) to \(Reading.peak.index), then fell to \(Reading.day[Reading.last].index) by night. Replay any reading.")
                 ForEach(Reading.day.indices, id: \.self) { i in cueButton(i) }
@@ -203,9 +273,9 @@ struct Page: View {
             case .echo: echoLesson
             case .quiz, .encore: quiz
             case .finish(let day, let solved):
-                heading(solved ? "You found a new peak" : "The new peak was at \(day.time)",
+                heading(solved ? "A different peak" : "The new peak was at \(day.time)",
                         "Both days reached \(Reading.peak.index) ISPU. The highest note stayed the same, but its time changed.")
-                adaptiveRow {
+                VStack(spacing: 12) {
                     peakTrace("First day", order: Array(Reading.day.indices))
                     peakTrace("New day", order: day.order)
                 }
@@ -246,69 +316,100 @@ struct Page: View {
                 Text("Audio unavailable. Follow the note and pulse labels.").font(.callout)
             }
         }
-        .padding(.horizontal, 24).padding(.vertical, 28)
+        .padding(.horizontal, 24).padding(.vertical, 26)
         .frame(maxWidth: screen == .cities ? 880 : 550, alignment: .leading)
         .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder private var timeline: some View {
-        heading("Jakarta", "Simulated air pollution index (ISPU) in local time")
-        reading(sample)
+    @ViewBuilder private func timeline(wide: Bool) -> some View {
+        Text("Hear the day").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+        adaptiveRow {
+            Text(sample.time).font(.title2.bold())
+            Spacer(minLength: 0)
+            Text("\(sample.index) ISPU").font(.largeTitle.bold()).foregroundStyle(ink)
+        }.monospacedDigit().accessibilityElement(children: .combine)
         if size >= .xxxLarge {
             ForEach(Reading.day.indices, id: \.self) { i in cueButton(i) }
         } else {
             IndexChart(point: playback.point, select: play)
         }
         adaptiveRow {
+            Button {
+                if playback.playing { stop() }
+                else { playback.toggle() }
+            } label: {
+                HStack {
+                    Image(systemName: playback.playing ? "pause.fill" : "play.fill")
+                        .frame(width: 48, height: 48).foregroundStyle(surface).background(ink, in: Circle())
+                    VStack(alignment: .leading) {
+                        Text(playback.playing ? "Pause" : playback.finished ? "Replay day" : "Play from here").font(.headline)
+                        Text("\(sample.note) · \(sample.pulses)").foregroundStyle(subtle)
+                    }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Spacer(minLength: 0)
+            pulses(sample).accessibilityHidden(true)
+        }
+        Text("Higher notes mean a higher air pollution index (ISPU).").foregroundStyle(subtle)
+        adaptiveRow {
             stepButton("Previous", "chevron.left", -1)
             stepButton("Next", "chevron.right", 1)
         }
-        Button {
-            if playback.playing { stop() }
-            else { playback.toggle() }
-        } label: {
-            Label(playback.playing ? "Pause" : playback.finished ? "Replay day" : "Play from here",
-                  systemImage: playback.playing ? "pause.fill" : "play.fill")
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }.buttonStyle(.bordered)
+        if wide { noteStrip }
         primary("Rebuild the day", "slider.horizontal.3") { open(.echo) }
         route("Review the pattern", "list.bullet", .summary)
+    }
+
+    private var noteStrip: some View {
+        HStack(spacing: 0) {
+            ForEach(Reading.day.indices, id: \.self) { i in
+                let item = Reading.day[i]
+                Button { play(i) } label: {
+                    VStack(spacing: 6) {
+                        HStack(alignment: .bottom, spacing: 5) {
+                            ForEach(0...item.rank, id: \.self) { j in
+                                Capsule().fill(ink).frame(width: 5, height: CGFloat(12 + 9 * item.rank - 3 * abs(2 * j - item.rank)))
+                            }
+                        }.frame(height: 42, alignment: .bottom)
+                        Text(item.note).font(.headline)
+                        Text(item.time).font(.callout.monospacedDigit()).foregroundStyle(subtle)
+                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Preview \(item.label)")
+            }
+        }
     }
 
     private func peakTrace(_ title: String, order: [Int]) -> some View {
         let peak = order.firstIndex(of: Reading.peakIndex)!
         let time = Reading.day[peak].time
         return VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
-            Canvas { context, bounds in
-                let points = order.indices.map { i in
-                    CGPoint(x: 6 + Reading.day[i].position * max(0, bounds.width - 12),
-                            y: bounds.height - 6 - Double(Reading.day[order[i]].index) / 150 * (bounds.height - 12))
-                }
-                context.stroke(Path { $0.addLines(points) }, with: .color(ink), lineWidth: 2)
-                let marker = CGRect(x: points[peak].x - 5, y: points[peak].y - 5, width: 10, height: 10)
-                context.fill(Path(ellipseIn: marker), with: .color(ink))
-            }.frame(height: 64)
-            Text(time).font(.title2.bold().monospacedDigit()).foregroundStyle(ink)
+            adaptiveRow {
+                Text(title).font(.headline)
+                Spacer(minLength: 0)
+                Text(time).font(.headline.monospacedDigit()).foregroundStyle(ink)
+            }
+            IndexChart(point: peak, order: order) { _ in }
+                .allowsHitTesting(false).accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), peak at \(time), \(Reading.peak.note), \(Reading.peak.pulses)")
+        .accessibilityValue(order.indices.map { "\(Reading.day[$0].time), \(Reading.day[order[$0]].index) ISPU" }.joined(separator: ". "))
     }
 
     @ViewBuilder private var echoLesson: some View {
-        heading("Rebuild the day", "Move each slider to match the first day. One step adds one pulse. Replay either version to compare.")
+        heading("Rebuild the day", "Move each slider to match the first day. Each step adds one pulse.")
         adaptiveRow {
             replayButton("First day", original: true)
             replayButton("My day", original: false)
         }
-        playbackCaption("Each slider starts at two pulses.")
+        playbackCaption("Compare your notes with the first day.")
         ForEach(Reading.day.indices, id: \.self) { i in
             let time = Reading.day[i].time
             let playing = playback.playing && playback.point == i
             let note = Reading.day[Echo.notes[echo.levels[i]]]
             let original = Reading.day[i]
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(playing ? "▶ " : "")\(time)   \(note.note) · \(note.pulses)").font(.headline.monospacedDigit())
+            adaptiveRow {
+                Text("\(playing ? "▶ " : "")\(time)").font(.headline.monospacedDigit())
                     .accessibilityHidden(true)
                     .foregroundStyle(playing ? ink : Color.primary)
                 Slider(value: Binding(get: { Double(echo.levels[i]) }, set: { value in
@@ -318,11 +419,15 @@ struct Page: View {
                     echo.levels[i] = level
                     play(Echo.notes[level])
                 }), in: 0...3, step: 1)
+                .frame(minHeight: 44)
                 .accessibilityLabel(time)
                 .accessibilityValue("\(note.note), \(note.pulses)")
                 .accessibilityHint("Adjust one step per pulse. First day at \(time), \(original.note), \(original.pulses).")
                 .accessibilityAction { play(Echo.notes[echo.levels[i]]) }
                 .accessibilityAction(named: "Play original note") { play(i) }
+                Text("\(note.note) · \(note.pulses)").font(.callout.monospacedDigit()).foregroundStyle(ink)
+                    .accessibilityHidden(true)
+
             }
         }
         if checked {
@@ -369,7 +474,7 @@ struct Page: View {
 
     @ViewBuilder private var quiz: some View {
         if encore != nil {
-            heading("A different day", "The same four readings have changed places. Which time has the highest note or the most pulses?")
+            heading("Find the peak", "The same readings have changed places. Which time has the highest note?")
             replayButton("Play the new day", original: false)
             playbackCaption("Preview any time to repeat its cue.")
         } else {
@@ -385,16 +490,25 @@ struct Page: View {
                         play(cue)
                         challenge.listen(cue)
                     } label: {
-                        Label(time, systemImage: playback.playing && playback.point == i ? "play.fill" : cueSymbol).font(.headline.monospacedDigit())
+                        HStack {
+                            if encore == nil { Image(systemName: cueSymbol) }
+                            Text(time).font(.headline.monospacedDigit()).fixedSize()
+                            if encore != nil {
+                                ViewThatFits(in: .horizontal) {
+                                    pulses(item).fixedSize()
+                                    Text(item.note)
+                                }
+                            }
+                        }
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }.buttonStyle(.plain).foregroundStyle(ink).accessibilityLabel("Preview \(time)")
-                    .accessibilityValue(challenge.preview == cue ? "\(item.note), \(item.pulses)" : "")
+                    .accessibilityValue(encore != nil || challenge.preview == cue ? "\(item.note), \(item.pulses)" : "")
                     Button {
                         challenge.choose(cue)
                         if challenge.solved { open(encore.map { .finish($0, true) } ?? .story(true)) }
                         else { play(cue) }
                     } label: {
-                        Text("Pick \(time)").frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Pick \(time)").fixedSize(horizontal: true, vertical: false).frame(minHeight: 44)
                     }
                 }.buttonStyle(.bordered)
                 if challenge.preview == cue {
@@ -480,7 +594,20 @@ struct Page: View {
     }
 
     @ViewBuilder private var preferences: some View {
-        heading("Sensory cues", "Time, value and pulse labels are always available. Your choices last for this session.")
+        heading("Sound & touch", "Each step up in pitch adds a pulse. You can also read the counts in silence.")
+        ForEach(Echo.notes, id: \.self) { i in
+            let item = Reading.day[i]
+            Button { tested = true; play(i) } label: {
+                adaptiveRow {
+                    Text(item.note).font(.title2.bold())
+                    pulses(item)
+                    Spacer(minLength: 0)
+                    Text(item.pulses)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Preview \(item.note), \(item.pulses)")
+            Divider()
+        }
+        Text("The notes show order. The index tells you how far apart the readings are.").foregroundStyle(subtle)
         Toggle("Sound", isOn: $feedback.sound).onChange(of: feedback.sound) { _, _ in stop() }
         if feedback.supportsTouch {
             Toggle("Haptic pulses", isOn: $feedback.touch).onChange(of: feedback.touch) { _, _ in stop() }
@@ -494,10 +621,10 @@ struct Page: View {
         if size.isAccessibilitySize { intervals.pickerStyle(.menu) }
         else { intervals.pickerStyle(.segmented) }
         Text("Animations follow Reduce Motion on your device.").foregroundStyle(subtle)
-        if tested { reading(Reading.peak) }
+        if tested { reading(sample) }
         primary("Test the high note", cueSymbol) {
             tested = true
-            feedback.play(Reading.peakIndex)
+            play(Reading.peakIndex)
         }
         Button("Reset cues") {
             stop()
@@ -506,6 +633,18 @@ struct Page: View {
             feedback.pace = 2
             tested = false
         }.buttonStyle(.bordered).controlSize(.large)
+        primary("Go back", "chevron.left") {
+            stop()
+            if !path.isEmpty { path.removeLast() }
+        }
+    }
+
+    private func pulses(_ item: Reading) -> some View {
+        HStack(spacing: 7) {
+            ForEach(0...item.rank, id: \.self) { _ in
+                Circle().fill(ink).frame(width: 10, height: 10)
+            }
+        }
     }
 
     private func reading(_ item: Reading) -> some View {
@@ -516,18 +655,17 @@ struct Page: View {
             }.font(.title).monospacedDigit()
             adaptiveRow {
                 Text(item.note).font(.headline)
-                HStack(spacing: 5) {
-                    ForEach(0...item.rank, id: \.self) { _ in
-                        Circle().fill(ink).frame(width: 10, height: 10)
-                    }
-                }
+                pulses(item)
                 Text(item.pulses).foregroundStyle(subtle)
             }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(item.label)
     }
 
-    private var cueSymbol: String { feedback.sound ? "speaker.wave.2" : "eye" }
+    private var cueSymbol: String {
+        if feedback.sound { return "speaker.wave.2" }
+        return feedback.touch && feedback.supportsTouch ? "hand.tap" : "eye"
+    }
 
     private func cueButton(_ i: Int, title: String? = nil) -> some View {
         let item = Reading.day[i]
@@ -554,7 +692,7 @@ struct Page: View {
     }
 
     private func adaptiveRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        let layout = size >= .xxxLarge
+        let layout = size >= .xxLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout { content() }
@@ -579,8 +717,8 @@ struct Page: View {
             Label(label, systemImage: symbol).font(.headline)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16).padding(.vertical, 12)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .foregroundStyle(scheme == .dark ? Color.night : .white)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .foregroundStyle(dark ? Color.night : .white)
                 .background(ink, in: Capsule())
                 .contentShape(Capsule())
         }

@@ -1,10 +1,10 @@
 import SwiftUI
 
 extension Color {
-    static let night = Color(red: 0.039, green: 0.098, blue: 0.141)
-    static let sea = Color(red: 0.56, green: 0.957, blue: 0.84)
-    static let pine = Color(red: 0.0, green: 0.37, blue: 0.34)
-    static let paper = Color(red: 0.96, green: 0.98, blue: 0.98)
+    static let night = Color(red: 10/255, green: 32/255, blue: 44/255)
+    static let sea = Color(red: 145/255, green: 242/255, blue: 216/255)
+    static let pine = Color(red: 0, green: 107/255, blue: 93/255)
+    static let paper = Color(red: 246/255, green: 250/255, blue: 248/255)
 }
 
 // Command Line Tools builds use loose SVGs. Xcode uses the asset catalog.
@@ -64,6 +64,7 @@ struct Skyline: View {
 
 struct IndexChart: View {
     let point: Int
+    var order = Array(Reading.day.indices)
     let select: (Int) -> Void
     @Environment(\.colorScheme) private var scheme
     private var ink: Color { scheme == .dark ? .sea : .pine }
@@ -71,8 +72,8 @@ struct IndexChart: View {
     var body: some View {
         GeometryReader { g in
             let width = max(1, g.size.width - 56)
-            let positions = Reading.day.map { item in
-                CGPoint(x: 28 + width * item.position, y: 132 - Double(item.index) * 0.8)
+            let positions = order.indices.map { i in
+                CGPoint(x: 28 + width * Reading.day[i].position, y: 132 - Double(Reading.day[order[i]].index) * 0.8)
             }
             ZStack(alignment: .topLeading) {
                 ForEach([0, 75, 150], id: \.self) { mark in

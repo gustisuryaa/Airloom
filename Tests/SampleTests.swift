@@ -31,6 +31,8 @@ struct SampleTests {
             } else { precondition(hint.contains("rebuilt")) }
         }
         print("PASS all 256 note sequences and correction directions")
+        echo.levels = [0, 0, 1, 0]
+        precondition(echo.shape == nil && !echo.hint.contains("Closest"))
         for offset in 0...3 {
             echo.levels = Array(repeating: offset, count: 4)
             precondition(echo.shape == "a flat line")
@@ -49,6 +51,8 @@ struct SampleTests {
             trial.check()
             precondition(trial.practiceAt == i)
             let day = Encore(practiceAt: trial.practiceAt)
+            precondition(day.time == samples[day.peak].time)
+            precondition(day.order.map { samples[$0].index }.max() == samples[day.order[day.peak]].index)
             precondition(day.order.sorted() == Array(samples.indices))
             precondition(day.peak == (i == Reading.peakIndex ? 2 : i))
             for j in samples.indices {
